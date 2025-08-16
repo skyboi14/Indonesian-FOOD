@@ -1,0 +1,383 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Food Identifier</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+        <!-- Tambahkan TensorFlow.js -->
+        <script src="https://cdn.jsdelivr.net/npm/@tensorflow/tfjs"></script>
+    <style>
+        @import url('https://fonts.googleapis.com/css2?family=Poppins:wght@300;400;500;600;700&display=swap');
+        
+        body {
+            font-family: 'Poppins', sans-serif;
+            background-color: #f8fafc;
+        }
+        
+        .upload-container {
+            transition: all 0.3s ease;
+        }
+        
+        .upload-container.dragover {
+            border-color: #4f46e5;
+            background-color: rgba(79, 70, 229, 0.05);
+        }
+        
+        .result-card {
+            opacity: 0;
+            transform: translateY(20px);
+            transition: all 0.5s ease;
+        }
+        
+        .result-card.show {
+            opacity: 1;
+            transform: translateY(0);
+        }
+        
+        .progress-bar {
+            transition: width 0.3s ease;
+        }
+        
+        #previewImage {
+            transition: opacity 0.3s ease;
+        }
+    </style>
+</head>
+<body class="min-h-screen flex flex-col">
+    <header class="bg-gradient-to-r from-indigo-500 to-purple-600 text-white py-6 shadow-lg">
+        <div class="container mx-auto px-4 text-center">
+            <h1 class="text-3xl md:text-4xl font-bold mb-2">Food Identifier</h1>
+            <p class="text-indigo-100">Upload gambar makanan untuk mengidentifikasi jenisnya</p>
+        </div>
+    </header>
+
+    <main class="flex-grow container mx-auto px-4 py-8">
+        <div class="max-w-3xl mx-auto bg-white rounded-xl shadow-md overflow-hidden p-6 md:p-8">
+            <div class="text-center mb-8">
+                <h2 class="text-2xl font-semibold text-gray-800 mb-2">Identifikasi Makanan Anda</h2>
+                <p class="text-gray-600">Upload gambar makanan dan biarkan model AI kami mengenali jenis makanannya</p>
+            </div>
+
+            <div id="uploadContainer" class="upload-container border Бorder-dashed border-gray-300 rounded-2xl p-8 text-center cursor-pointer hover:border-indigo-300 transition-all duration-300 mb-8">
+                <div id="uploadContent">
+                    <div class="mx-auto w-16 h-16 mb-4">
+                        <svg xmlns="http://www.w3.org/2000/svg" class="h-full w-full text-indigo-500" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M7 16a4 4 0 01-.88-7.903A5 5 0 1115.9 6L16 6a5 5 0 011 9.9M15 13l-3-3m0 0l-3 3m3-3v12" />
+                        </svg>
+                    </div>
+                    <h3 class="text-lg font-medium text-gray-900 mb-2">Klik atau tarik file ke sini</h3>
+                    <p class="text-sm text-gray-500 mb-4">Format yang didukung: JPG, PNG (Maksimal 5MB)</p>
+                    <label for="fileInput" class="inline-flex items-center px-4 py-2 bg-indigo-600 border border-transparent rounded-md text-white hover:bg-indigo-700 focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-indigo-500 cursor-pointer text-sm font-medium">
+                        Pilih File
+                        <input id="fileInput" type="file" accept="image/*" class="hidden">
+                    </label>
+                </div>
+
+                <div id="previewSection" class="hidden">
+                    <div class="flex flex-col items-center justify-center">
+                        <div class="relative mb-4 w-full max-w-xs">
+                            <img id="previewImage" src="" alt="Preview gambar makanan yang diupload" class="w-full h-auto max-h-64 object-contain rounded-lg" src="https://storage.googleapis.com/workspace-0f70711f-8b4e-4d94-86f1-2a93ccde5887/image/9f6418de-5364-45b5-8286-ed50eef1f5db.png">
+                        </div>
+                        <button id="cancelUpload" class="text-sm text-indigo-600 hover:text-indigo-800 font-medium">Pilih file lain</button>
+                    </div>
+                </div>
+            </div>
+
+            <div id="progressContainer" class="hidden mb-8">
+                <div class="flex justify-between mb-2 text-sm text-gray-600">
+                    <span>Memproses gambar...</span>
+                    <span id="progressPercent">0%</span>
+                </div>
+                <div class="w-full bg-gray-200 rounded-full h-2.5">
+                    <div id="progressBar" class="progress-bar bg-indigo-600 h-2.5 rounded-full" style="width: 0%"></div>
+                </div>
+            </div>
+
+            <div id="resultContainer" class="result-card hidden rounded-xl border border-gray-200 overflow-hidden">
+                <div class="bg-gray-50 px-6 py-4 border-b border-gray-200">
+                    <h3 class="text-lg font-medium text-gray-800">Hasil Identifikasi</h3>
+                </div>
+                <div class="p-6">
+                    <div class="flex flex-col md:flex-row md:items-center gap-6 mb-6">
+                        <div class="flex-shrink-0">
+                            <div class="w-24 h-24 rounded-lg overflow-hidden border border-gray-200 bg-gray-100 flex items-center justify-center">
+                                <img id="resultImage" src="" alt="Gambar makanan teridentifikasi" class="w-full h-full object-cover" src="https://storage.googleapis.com/workspace-0f70711f-8b4e-4d94-86f1-2a93ccde5887/image/7df7dfa3-2c38-4c46-a846-fbb1ae288e56.png">
+                            </div>
+                        </div>
+                        <div class="flex-grow">
+                            <h4 id="foodName" class="text-xl font-semibold text-gray-800 mb-1">-</h4>
+                            <p class="text-gray-600 mb-2"><span id="confidenceLevel" class="font-medium">-</span> tingkat kepercayaan</p>
+                            <div class="text-sm text-gray-500">
+                                <p id="foodDescription" class="mb-1">Deskripsi makanan akan muncul di sini</p>
+                            </div>
+                        </div>
+                    </div>
+                    
+                    <div class="mb-4">
+                        <h4 class="font-medium text-gray-700 mb-2">Nutrisi (per porsi):</h4>
+                        <div class="grid grid-cols-2 md:grid-cols-4 gap-4 text-sm">
+                            <div class="bg-gray-50 rounded-lg p-3 text-center">
+                                <div class="text-gray-500 mb-1">Kalori</div>
+                                <div id="calories" class="text-indigo-600 font-medium">- kcal</div>
+                            </div>
+                            <div class="bg-gray-50 rounded-lg p-3 text-center">
+                                <div class="text-gray-500 mb-1">Protein</div>
+                                <div id="protein" class="text-indigo-600 font-medium">- g</div>
+                            </div>
+                            <div class="bg-gray-50 rounded-lg p-3 text-center">
+                                <div class="text-gray-500 mb-1">Karbohidrat</div>
+                                <div id="carbs" class="text-indigo-600 font-medium">- g</div>
+                            </div>
+                            <div class="bg-gray-50 rounded-lg p-3 text-center">
+                                <div class="text-gray-500 mb-1">Lemak</div>
+                                <div id="fat" class="text-indigo-600 font-medium">- g</div>
+                            </div>
+                        </div>
+                    </div>
+                    
+                    <div class="mb-4">
+                        <h4 class="font-medium text-gray-700 mb-2">Rekomendasi Penyajian:</h4>
+                        <p id="servingRecommendation" class="text-gray-600 text-sm">Rekomendasi penyajian akan muncul di sini</p>
+                    </div>
+                    
+                    <div class="flex justify-end mt-4">
+                        <button id="identifyAgain" class="px-4 py-2 bg-indigo-50 text-indigo-600 rounded-md hover:bg-indigo-100 transition-colors text-sm font-medium">
+                            Identifikasi Gambar Lain
+                        </button>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </main>
+
+    <footer class="bg-white border-t border-gray-200 py-6">
+        <div class="container mx-auto px-4 text-center text-gray-500 text-sm">
+            <p>© 2023 Food Identifier. Menggunakan model machine learning untuk identifikasi makanan.</p>
+        </div>
+    </footer>
+
+    <script>
+        document.addEventListener('DOMContentLoaded', function() {
+            // Load model TensorFlow.js hasil konversi dari .keras
+            let tfModel = null;
+            async function loadModel() {
+                try {
+                    tfModel = await tf.loadLayersModel('model/model.json');
+                    console.log('Model loaded:', tfModel);
+                } catch (err) {
+                    console.error('Gagal load model:', err);
+                }
+            }
+            loadModel();
+            const fileInput = document.getElementById('fileInput');
+            const uploadContainer = document.getElementById('uploadContainer');
+            const uploadContent = document.getElementById('uploadContent');
+            const previewSection = document.getElementById('previewSection');
+            const previewImage = document.getElementById('previewImage');
+            const cancelUpload = document.getElementById('cancelUpload');
+            const progressContainer = document.getElementById('progressContainer');
+            const progressBar = document.getElementById('progressBar');
+            const progressPercent = document.getElementById('progressPercent');
+            const resultContainer = document.getElementById('resultContainer');
+            const resultImage = document.getElementById('resultImage');
+            const foodName = document.getElementById('foodName');
+            const confidenceLevel = document.getElementById('confidenceLevel');
+            const foodDescription = document.getElementById('foodDescription');
+            const calories = document.getElementById('calories');
+            const protein = document.getElementById('protein');
+            const carbs = document.getElementById('carbs');
+            const fat = document.getElementById('fat');
+            const servingRecommendation = document.getElementById('servingRecommendation');
+            const identifyAgain = document.getElementById('identifyAgain');
+            
+            let currentFile = null;
+            
+            // Simulate food database with nutrition and description info
+            const foodDatabase = {
+                'nasi goreng': {
+                    description: 'Nasi goreng adalah makanan khas Indonesia yang terbuat dari nasi yang digoreng dengan bumbu dan biasanya ditambah dengan telur, sayuran, dan daging.',
+                    calories: '350',
+                    protein: '12',
+                    carbs: '45',
+                    fat: '12',
+                    serving: 'Sajikan dengan kerupuk, acar, dan taburan bawang goreng.'
+                },
+                'mie goreng': {
+                    description: 'Mie goreng adalah hidangan mie yang digoreng dengan bumbu, biasanya berisi sayuran, telur, dan berbagai protein.',
+                    calories: '380',
+                    protein: '14',
+                    carbs: '52',
+                    fat: '14',
+                    serving: 'Sajikan dengan telur mata sapi di atasnya dan kerupuk di samping.'
+                },
+                'sate ayam': {
+                    description: 'Sate ayam adalah potongan daging ayam yang ditusuk dan dibakar, disajikan dengan saus kacang yang gurih.',
+                    calories: '280',
+                    protein: '30',
+                    carbs: '8',
+                    fat: '14',
+                    serving: 'Sajikan dengan lontong atau ketupat dan irisan bawang merah.'
+                },
+                'gado-gado': {
+                    description: 'Gado-gado adalah salad sayuran khas Indonesia yang disajikan dengan saus kacang yang kaya akan rasa.',
+                    calories: '320',
+                    protein: '12',
+                    carbs: '30',
+                    fat: '18',
+                    serving: 'Sajikan dengan telur rebus, kerupuk, dan taburan bawang goreng.'
+                },
+                'rendang': {
+                    description: 'Rendang adalah masakan daging yang kaya akan bumbu dan rempah-rempah, dimasak perlahan hingga daging empuk dan bumbu meresap.',
+                    calories: '420',
+                    protein: '25',
+                    carbs: '10',
+                    fat: '32',
+                    serving: 'Sajikan dengan nasi hangat dan lalapan.'
+                }
+            };
+            
+            // Drag and drop events
+            uploadContainer.addEventListener('dragover', function(e) {
+                e.preventDefault();
+                uploadContainer.classList.add('dragover');
+            });
+            
+            uploadContainer.addEventListener('dragleave', function() {
+                uploadContainer.classList.remove('dragover');
+            });
+            
+            uploadContainer.addEventListener('drop', function(e) {
+                e.preventDefault();
+                uploadContainer.classList.remove('dragover');
+                
+                if (e.dataTransfer.files.length) {
+                    handleFile(e.dataTransfer.files[0]);
+                }
+            });
+            
+            uploadContainer.addEventListener('click', function() {
+                fileInput.click();
+            });
+            
+            fileInput.addEventListener('change', function() {
+                if (this.files.length) {
+                    handleFile(this.files[0]);
+                }
+            });
+            
+            cancelUpload.addEventListener('click', function(e) {
+                e.stopPropagation();
+                resetUpload();
+            });
+            
+            identifyAgain.addEventListener('click', function() {
+                resultContainer.classList.remove('show');
+                setTimeout(function() {
+                    resultContainer.classList.add('hidden');
+                    resetUpload();
+                }, 300);
+            });
+            
+            function handleFile(file) {
+                // Check file type and size
+                if (!file.type.match('image.*')) {
+                    alert('Hanya file gambar yang diperbolehkan (JPEG, PNG)');
+                    return;
+                }
+                
+                if (file.size > 5 * 1024 * 1024) {
+                    alert('Ukuran file maksimal 5MB');
+                    return;
+                }
+                
+                currentFile = file;
+                
+                // Show preview
+                const reader = new FileReader();
+                reader.onload = function(e) {
+                    previewImage.src = e.target.result;
+                    uploadContent.classList.add('hidden');
+                    previewSection.classList.remove('hidden');
+                    
+                    // Start identification after 1 second (simulation)
+                    setTimeout(startIdentification, 1000);
+                };
+                reader.readAsDataURL(file);
+            }
+            
+            function startIdentification() {
+                progressContainer.classList.remove('hidden');
+                
+                // Simulate progress
+                let progress = 0;
+                const interval = setInterval(function() {
+                    progress += Math.random() * 10;
+                    if (progress > 100) progress = 100;
+                    
+                    progressBar.style.width = `${progress}%`;
+                    progressPercent.textContent = `${Math.round(progress)}%`;
+                    
+                    if (progress === 100) {
+                        clearInterval(interval);
+                        setTimeout(showResult, 500);
+                    }
+                }, 200);
+            }
+            
+            function showResult() {
+                progressContainer.classList.add('hidden');
+                
+                // This is where you would typically call your model API
+                // For this example, we're simulating the result
+                const fileName = currentFile.name.toLowerCase();
+                let identifiedFood = 'nasi goreng'; // default fallback
+                
+                if (fileName.includes('nasi') || fileName.includes('rice')) {
+                    identifiedFood = 'nasi goreng';
+                } else if (fileName.includes('mie') || fileName.includes('noodle')) {
+                    identifiedFood = 'mie goreng';
+                } else if (fileName.includes('sate') || fileName.includes('satay')) {
+                    identifiedFood = 'sate ayam';
+                } else if (fileName.includes('gado') || fileName.includes('salad')) {
+                    identifiedFood = 'gado-gado';
+                } else if (fileName.includes('rendang')) {
+                    identifiedFood = 'rendang';
+                }
+                
+                const foodInfo = foodDatabase[identifiedFood] || foodDatabase['nasi goreng'];
+                const confidence = (Math.random() * 20 + 80).toFixed(1); // Random 80-100%
+                
+                // Set result data
+                resultImage.src = previewImage.src;
+                foodName.textContent = identifiedFood.charAt(0).toUpperCase() + identifiedFood.slice(1);
+                confidenceLevel.textContent = `${confidence}%`;
+                foodDescription.textContent = foodInfo.description;
+                calories.textContent = `${foodInfo.calories} kcal`;
+                protein.textContent = `${foodInfo.protein} g`;
+                carbs.textContent = `${foodInfo.carbs} g`;
+                fat.textContent = `${foodInfo.fat} g`;
+                servingRecommendation.textContent = foodInfo.serving;
+                
+                // Show result
+                resultContainer.classList.remove('hidden');
+                setTimeout(function() {
+                    resultContainer.classList.add('show');
+                }, 50);
+            }
+            
+            function resetUpload() {
+                fileInput.value = '';
+                currentFile = null;
+                previewImage.src = '';
+                previewSection.classList.add('hidden');
+                uploadContent.classList.remove('hidden');
+                progressContainer.classList.add('hidden');
+                progressBar.style.width = '0%';
+                progressPercent.textContent = '0%';
+            }
+        });
+    </script>
+</body>
+</html>
+
